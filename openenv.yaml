@@ -1,0 +1,98 @@
+env_id: BudgetOptimizer-v1
+name: Personal Finance Budget Optimizer
+version: "1.0.0"
+description: >
+  A real-world reinforcement learning environment where an AI agent learns to
+  allocate a household's discretionary monthly budget across spending categories
+  to maximize financial health. The agent observes a household profile (income,
+  fixed expenses, debts, goals) and must decide how much to allocate to food,
+  transport, entertainment, clothing, personal care, savings, and extra debt
+  repayment — all within the available discretionary budget.
+
+author: OpenEnv Hackathon Submission
+license: MIT
+python_requires: ">=3.9"
+
+# ── API ────────────────────────────────────────────────────────────────────── #
+api:
+  reset:
+    signature: "reset(seed: Optional[int] = None) -> BudgetState"
+    description: Start a new episode with a freshly generated household profile.
+  step:
+    signature: "step(action: BudgetAction) -> StepResult"
+    description: Apply a budget allocation; returns next state, reward, done, info.
+  state:
+    signature: "state() -> BudgetState"
+    description: Return the current observable state without advancing the episode.
+
+# ── Spaces ─────────────────────────────────────────────────────────────────── #
+action_space:
+  type: continuous
+  fields:
+    food:           {type: float, min: 0.0, description: Monthly food spending (USD)}
+    transport:      {type: float, min: 0.0, description: Transport costs (USD)}
+    entertainment:  {type: float, min: 0.0, description: Entertainment & leisure (USD)}
+    clothing:       {type: float, min: 0.0, description: Clothing & accessories (USD)}
+    personal_care:  {type: float, min: 0.0, description: Personal care & hygiene (USD)}
+    savings:        {type: float, min: 0.0, description: Savings contribution (USD)}
+    debt_extra:     {type: float, min: 0.0, description: Extra debt repayment beyond minimum (USD)}
+
+observation_space:
+  type: structured
+  fields:
+    monthly_income:        {type: float, description: Gross monthly income (USD)}
+    fixed_expenses:        {type: dict,  description: Rent, utilities, insurance}
+    debt_payments:         {type: dict,  description: Minimum monthly debt payments}
+    financial_goals:       {type: dict,  description: Emergency fund target, retirement goal}
+    current_allocations:   {type: dict,  description: Current discretionary allocations}
+    remaining_budget:      {type: float, description: Unallocated discretionary budget}
+    month_savings_rate:    {type: float, description: Savings / income ratio [0,1]}
+    debt_to_income_ratio:  {type: float, description: Total debt payments / income}
+    steps_taken:           {type: int,   description: Steps used in this episode}
+    done:                  {type: bool,  description: Whether episode is finished}
+    score:                 {type: float, description: Best partial score this episode [0,1]}
+
+# ── Reward ─────────────────────────────────────────────────────────────────── #
+reward:
+  range: [0.0, 1.0]
+  partial_signals: true
+  components:
+    within_means:      {weight: 0.30, description: Stay within discretionary budget}
+    savings_rate:      {weight: 0.30, description: Target 20%+ savings rate}
+    food_minimum:      {weight: 0.15, description: Allocate >= $200 for food}
+    debt_extra:        {weight: 0.15, description: Extra debt repayment}
+    entertainment_cap: {weight: 0.10, description: Keep entertainment <= 15% of income}
+
+# ── Tasks ──────────────────────────────────────────────────────────────────── #
+tasks:
+  - id: easy
+    name: Comfortable Household Budget
+    difficulty: easy
+    success_threshold: 0.70
+    description: High income ($4k-5k), low debt (5%). Focus on savings optimization.
+
+  - id: medium
+    name: Average Working Family Budget
+    difficulty: medium
+    success_threshold: 0.60
+    description: Moderate income ($3k-4k), moderate debt (15%). Balance essentials and savings.
+
+  - id: hard
+    name: Tight Budget Household
+    difficulty: hard
+    success_threshold: 0.45
+    description: Lower income ($2.5k-3.5k), high rent (45%) and debt (25%). Survive and save.
+
+# ── Episode ────────────────────────────────────────────────────────────────── #
+episode:
+  max_steps: 5
+  termination:
+    - steps_taken >= max_steps
+    - budget_balanced and savings_rate >= 0.15
+
+# ── Deployment ─────────────────────────────────────────────────────────────── #
+deployment:
+  huggingface_space: true
+  dockerfile: Dockerfile
+  dependencies: [python>=3.9]
+  entry_point: "python agent/baseline.py"
